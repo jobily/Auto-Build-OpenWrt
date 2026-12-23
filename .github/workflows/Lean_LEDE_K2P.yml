@@ -57,7 +57,12 @@ jobs:
         sudo timedatectl set-timezone "$TZ"
         sudo mkdir -p /workdir
         sudo chown $USER:$GROUPS /workdir
-
+        
+    - name: Install Python 2.7 for legacy node host build
+      run: |
+        sudo apt-get -qq install -y python2
+        python2 --version
+        
     - name: Clone source code
       working-directory: /workdir
       run: |
