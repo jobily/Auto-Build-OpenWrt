@@ -52,3 +52,8 @@ rm -rf package/lean/luci-theme-argon
 [ -z $(grep "CONFIG_KERNEL_BUILD_DOMAIN=" .config) ] &&
     echo 'CONFIG_KERNEL_BUILD_DOMAIN="GitHub Actions"' >>.config ||
     sed -i 's@\(CONFIG_KERNEL_BUILD_DOMAIN=\).*@\1$"GitHub Actions"@' .config
+# Fix gn gen.py: force system clang++ instead of CIPD hermetic clang
+if [ -f feeds/helloworld/gn/Makefile ]; then
+    sed -i 's|\$(PYTHON) \$(HOST_BUILD_DIR)/build/gen.py|CXX=clang++ \$(PYTHON) \$(HOST_BUILD_DIR)/build/gen.py|' feeds/helloworld/gn/Makefile
+    grep -n 'CXX=clang++' feeds/helloworld/gn/Makefile
+fi
