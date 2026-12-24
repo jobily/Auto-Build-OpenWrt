@@ -67,6 +67,11 @@ jobs:
         sudo apt-get -qq install -y python2
         python2 --version
     
+    - name: Install clang for gn host build
+      run: |
+        sudo apt-get -qq install -y clang
+        clang --version
+
     - name: Clone source code
       working-directory: /workdir
       run: |
