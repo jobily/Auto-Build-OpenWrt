@@ -127,6 +127,26 @@ jobs:
         grep -q '^PKG_USE_MIPS16:=0' feeds/packages/multimedia/aliyundrive-webdav/Makefile
         sed -n '19,27p' feeds/packages/multimedia/aliyundrive-webdav/Makefile
 
+    - name: Build aliyundrive-webdav without ring on mips
+      run: |
+        cd openwrt
+        M=feeds/packages/multimedia/aliyundrive-webdav/Makefile
+        sed -i 's|^RUST_PKG_FEATURES:=rustls-tls atomic64 native-tls native-tls-vendored$|RUST_PKG_FEATURES:=atomic64 native-tls native-tls-vendored|' "$M"
+        grep -q '^RUST_PKG_FEATURES:=atomic64 native-tls native-tls-vendored$' "$M"
+        mkdir -p feeds/packages/multimedia/aliyundrive-webdav/patches
+        printf '%s\n' \
+          '--- a/Cargo.toml' \
+          '+++ b/Cargo.toml' \
+          '@@ -52,5 +52,5 @@' \
+          ' [features]' \
+          '-default = ["rustls-tls", "atomic64"]' \
+          '+default = ["atomic64"]' \
+          ' rustls-tls = ["reqwest/rustls-tls", "rustls-pemfile", "tls-listener/rustls", "hyper/stream", "tokio-rustls", "self_update/rustls"]' \
+          ' native-tls = ["reqwest/native-tls"]' \
+          ' native-tls-vendored = ["reqwest/native-tls-vendored", "openssl-probe"]' \
+          > feeds/packages/multimedia/aliyundrive-webdav/patches/001-drop-default-rustls.patch
+        cat feeds/packages/multimedia/aliyundrive-webdav/patches/001-drop-default-rustls.patch
+
     - name: SSH connection to Actions
       uses: P3TERX/ssh2actions@v1.0.0
       if: (github.event.inputs.ssh == 'true' && github.event.inputs.ssh  != 'false') || contains(github.event.action, 'ssh')
