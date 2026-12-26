@@ -77,6 +77,14 @@ jobs:
         sudo ln -sf /usr/bin/clang++-18 /usr/local/bin/clang++
         clang++ --version
 
+    - name: Install Node.js 18 for frp web build
+      run: |
+        curl -fsSL -o /tmp/node18.tar.xz https://nodejs.org/dist/v18.20.8/node-v18.20.8-linux-x64.tar.xz
+        sudo mkdir -p /opt/node18
+        sudo tar -xJf /tmp/node18.tar.xz -C /opt/node18 --strip-components=1
+        /opt/node18/bin/node --version
+        /opt/node18/bin/npm --version
+
     - name: Clone source code
       working-directory: /workdir
       run: |
@@ -179,7 +187,7 @@ jobs:
 
     - name: Generate release tag
       id: tag
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
+      if: env.UPLOAD_RELEASE == 'true' && steps.compile.outcome == 'success' && steps.organize.outcome == 'success' && !cancelled()
       run: |
         echo "::set-output name=release_tag::$(date +"%Y.%m.%d-%H%M")"
         touch release.txt
