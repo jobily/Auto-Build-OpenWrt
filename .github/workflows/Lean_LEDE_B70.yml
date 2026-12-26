@@ -120,6 +120,13 @@ jobs:
         sed -i 's|^\([[:space:]]*\)npm |\1PATH=/opt/node22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin npm |' feeds/packages/net/frp/Makefile
         grep -n 'PKG_BUILD_DEPENDS\|/opt/node22' feeds/packages/net/frp/Makefile
 
+    - name: Disable MIPS16 for aliyundrive-webdav
+      run: |
+        cd openwrt
+        sed -i 's|^PKG_BUILD_DEPENDS:=rust/host$|PKG_BUILD_DEPENDS:=rust/host\nPKG_USE_MIPS16:=0\nPKG_BUILD_FLAGS+=no-mips16|' feeds/packages/multimedia/aliyundrive-webdav/Makefile
+        grep -q '^PKG_USE_MIPS16:=0' feeds/packages/multimedia/aliyundrive-webdav/Makefile
+        sed -n '19,27p' feeds/packages/multimedia/aliyundrive-webdav/Makefile
+
     - name: SSH connection to Actions
       uses: P3TERX/ssh2actions@v1.0.0
       if: (github.event.inputs.ssh == 'true' && github.event.inputs.ssh  != 'false') || contains(github.event.action, 'ssh')
