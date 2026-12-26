@@ -77,13 +77,13 @@ jobs:
         sudo ln -sf /usr/bin/clang++-18 /usr/local/bin/clang++
         clang++ --version
 
-    - name: Install Node.js 18 for frp web build
+    - name: Install Node.js 22 for frp web build
       run: |
-        curl -fsSL -o /tmp/node18.tar.xz https://nodejs.org/dist/v18.20.8/node-v18.20.8-linux-x64.tar.xz
-        sudo mkdir -p /opt/node18
-        sudo tar -xJf /tmp/node18.tar.xz -C /opt/node18 --strip-components=1
-        /opt/node18/bin/node --version
-        /opt/node18/bin/npm --version
+        curl -fsSL -o /tmp/node22.tar.xz https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz
+        sudo mkdir -p /opt/node22
+        sudo tar -xJf /tmp/node22.tar.xz -C /opt/node22 --strip-components=1
+        /opt/node22/bin/node --version
+        /opt/node22/bin/npm --version
 
     - name: Clone source code
       working-directory: /workdir
@@ -112,6 +112,13 @@ jobs:
         chmod +x $DIY_P2_SH
         cd openwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
+
+    - name: Patch frp Makefile for Node.js 22
+      run: |
+        cd openwrt
+        sed -i 's|^PKG_BUILD_DEPENDS:=golang/host node/host$|PKG_BUILD_DEPENDS:=golang/host|' feeds/packages/net/frp/Makefile
+        sed -i 's|^\([[:space:]]*\)npm |\1PATH=/opt/node22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin npm |' feeds/packages/net/frp/Makefile
+        grep -n 'PKG_BUILD_DEPENDS\|/opt/node22' feeds/packages/net/frp/Makefile
 
     - name: SSH connection to Actions
       uses: P3TERX/ssh2actions@v1.0.0
