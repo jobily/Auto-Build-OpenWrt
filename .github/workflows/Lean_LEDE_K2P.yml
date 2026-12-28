@@ -12,6 +12,7 @@ name: Build Lean_LEDE_K2P
 
 permissions:
   contents: write
+  actions: write
 
 
 on:
@@ -242,6 +243,7 @@ jobs:
         files: ${{ env.FIRMWARE }}/*
 
     - name: Delete workflow runs
+      continue-on-error: true
       uses: GitRML/delete-workflow-runs@main
       with:
         retain_days: 1
