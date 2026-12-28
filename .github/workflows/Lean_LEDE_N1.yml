@@ -1,31 +1,59 @@
 name: Lean_LEDE_N1
 
+permissions:
+  contents: write
+
 on:
-#  schedule:
-#    - cron: 0 6 1/3 * *
   repository_dispatch:
     types: run
-    
+  workflow_dispatch:
+
 env:
   TZ: Asia/Shanghai
 
 jobs:
   build:
     runs-on: [ubuntu-22.04]
-    if: github.event_name == 'schedule' || github.event.action == 'run'
 
     steps:
       - name: Checkout
         uses: actions/checkout@main
 
-      - name: Install depends
+      - name: Initialization environment
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          docker rmi `docker images -q`
-          sudo rm -rf /etc/apt/sources.list.d/* /usr/share/dotnet /usr/local/lib/android /usr/lib/jvm /opt/ghc
+          sudo rm -rf /etc/apt/sources.list.d/* /usr/share/dotnet /usr/local/lib/android /opt/ghc
           sudo -E apt-get -qq update
-          sudo -E apt-get -qq install build-essential asciidoc binutils bzip2 gawk gettext git libncurses5-dev libz-dev patch python3.5 python2.7 unzip zlib1g-dev lib32gcc1 libc6-dev-i386 subversion flex uglifyjs git-core gcc-multilib p7zip p7zip-full msmtp libssl-dev texinfo libglib2.0-dev xmlto qemu-utils upx libelf-dev autoconf automake libtool autopoint device-tree-compiler g++-multilib antlr3 gperf wget
+          sudo -E apt-get -qq install $(curl -fsSL git.io/depends-ubuntu-2004)
           sudo -E apt-get -qq autoremove --purge
           sudo -E apt-get -qq clean
+          sudo timedatectl set-timezone "$TZ"
+          sudo mkdir -p /workdir
+          sudo chown $USER:$GROUPS /workdir
+
+      - name: Install Python 2.7 for legacy node host build
+        run: |
+          sudo apt-get -qq install -y python2
+          python2 --version
+
+      - name: Install clang-18 for gn host build
+        run: |
+          sudo apt-get -qq install -y wget gnupg ca-certificates
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc > /dev/null
+          echo "deb [signed-by=/etc/apt/trusted.gpg.d/apt.llvm.org.asc] https://apt.llvm.org/jammy/ llvm-toolchain-jammy-18 main" | sudo tee /etc/apt/sources.list.d/llvm-18.list > /dev/null
+          sudo -E apt-get -qq update
+          sudo -E apt-get -qq install -y clang-18
+          sudo ln -sf /usr/bin/clang++-18 /usr/local/bin/clang++
+          clang++ --version
+
+      - name: Install Node.js 22 for frp web build
+        run: |
+          curl -fsSL -o /tmp/node22.tar.xz https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz
+          sudo mkdir -p /opt/node22
+          sudo tar -xJf /tmp/node22.tar.xz -C /opt/node22 --strip-components=1
+          /opt/node22/bin/node --version
+          /opt/node22/bin/npm --version
 
       - name: Clone Lean's openwrt
         run: |
@@ -34,18 +62,14 @@ jobs:
       - name: Install feeds
         run: |
           cd lede
-          
-          git clone https://github.com/tuanqing/lede-mod
-          git clone https://github.com/tuanqing/install-program package/install-program
-          svn co https://github.com/Lienol/openwrt-package/trunk/lienol/luci-theme-bootstrap-mod package/luci-theme-bootstrap-mod
+          # Legacy 2020 patches are no longer available upstream (404):
+          # git clone https://github.com/tuanqing/lede-mod
+          # git clone https://github.com/tuanqing/install-program package/install-program
+          # git apply lede-mod/lede/*.patch
+          svn co https://github.com/Lienol/openwrt-package/trunk/lienol/luci-theme-bootstrap-mod package/luci-theme-bootstrap-mod || true
 
-          git apply lede-mod/lede/*.patch
-          
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          
-          git apply lede-mod/luci/*.patch --directory=feeds/luci
-          git apply lede-mod/bootstrap/*.patch --directory=package/luci-theme-bootstrap-mod
 
       - name: Make config
         run: |
@@ -64,50 +88,108 @@ jobs:
           ./scripts/feeds update -a
           cat .config
 
+      - name: Patch frp Makefile for Node.js 22
+        run: |
+          cd lede
+          if [ -f feeds/packages/net/frp/Makefile ]; then
+            sed -i 's|^PKG_BUILD_DEPENDS:=golang/host node/host$|PKG_BUILD_DEPENDS:=golang/host|' feeds/packages/net/frp/Makefile
+            sed -i 's|^\([[:space:]]*\)npm |\1PATH=/opt/node22/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin npm |' feeds/packages/net/frp/Makefile
+            grep -n 'PKG_BUILD_DEPENDS\|/opt/node22' feeds/packages/net/frp/Makefile
+          fi
+
+      - name: Disable MIPS16 for aliyundrive-webdav
+        run: |
+          cd lede
+          M=feeds/packages/multimedia/aliyundrive-webdav/Makefile
+          if [ -f "$M" ]; then
+            sed -i 's|^PKG_BUILD_DEPENDS:=rust/host$|PKG_BUILD_DEPENDS:=rust/host\nPKG_USE_MIPS16:=0\nPKG_BUILD_FLAGS+=no-mips16|' "$M"
+            sed -i 's|^  DEPENDS:=.*RUST_ARCH_DEPENDS.*$|  DEPENDS:=$$(RUST_ARCH_DEPENDS) +libatomic|' "$M"
+            grep -n 'PKG_USE_MIPS16\|libatomic' "$M"
+          fi
+
+      - name: Build aliyundrive-webdav without ring on mips
+        run: |
+          cd lede
+          M=feeds/packages/multimedia/aliyundrive-webdav/Makefile
+          if [ -f "$M" ]; then
+            sed -i 's|^RUST_PKG_FEATURES:=rustls-tls atomic64 native-tls native-tls-vendored$|RUST_PKG_FEATURES:=atomic64 native-tls native-tls-vendored|' "$M"
+            mkdir -p feeds/packages/multimedia/aliyundrive-webdav/patches
+            printf '%s\n' \
+              '--- a/Cargo.toml' \
+              '+++ b/Cargo.toml' \
+              '@@ -52,5 +52,5 @@' \
+              ' [features]' \
+              '-default = ["rustls-tls", "atomic64"]' \
+              '+default = ["atomic64"]' \
+              ' rustls-tls = ["reqwest/rustls-tls", "rustls-pemfile", "tls-listener/rustls", "hyper/stream", "tokio-rustls", "self_update/rustls"]' \
+              ' native-tls = ["reqwest/native-tls"]' \
+              ' native-tls-vendored = ["reqwest/native-tls-vendored", "openssl-probe"]' \
+              > feeds/packages/multimedia/aliyundrive-webdav/patches/001-drop-default-rustls.patch
+          fi
+
       - name: Compile openwrt
         run: |
           cd lede
           make download -j8
-          make -j$(nproc) || make -j1 V=s
+          make -j$(nproc) || make -j1 || make -j1 V=s
 
       - name: Build firmware
         run: |
+          mkdir -p openwrt
           cp lede/bin/targets/*/*/*.tar.gz ./openwrt
-          sudo ./make -d
-          cp lede/.config out/config.seed
-
-          cd out
-          i=0
-          kernels=("4.18.7" "4.19.106" "5.4.43")
-          for x in ${kernels[*]}; do
-            cd $x
-            filename=$(ls)
-            filename=${filename%.*}
-            gzip *.img
-            cd ../
-            echo "::set-env name=firmware_$((++i))::$filename"
-          done
+          if [ -f ./make ]; then
+            sudo ./make -d
+            cp lede/.config out/config.seed
+            echo "config_seed_path=out/config.seed" >> "$GITHUB_ENV"
+            cd out
+            i=0
+            kernels=("4.18.7" "4.19.106" "5.4.43")
+            for x in ${kernels[*]}; do
+              [ -d "$x" ] || continue
+              cd "$x"
+              filename=$(ls)
+              filename=${filename%.*}
+              gzip *.img
+              cd ../
+              echo "firmware_$((++i))=$filename" >> "$GITHUB_ENV"
+            done
+          else
+            echo "::warning::make script not found in repo; falling back to rootfs.tar.gz artifact"
+            cp openwrt/*.tar.gz ./
+            cp lede/.config config.seed
+            echo "config_seed_path=config.seed" >> "$GITHUB_ENV"
+          fi
 
       - name: Upload firmware @ kernel 4.18.7
         uses: actions/upload-artifact@main
+        if: env.firmware_1 != ''
         with:
           name: ${{ env.firmware_1 }}
           path: out/4.18.7
-      
+
       - name: Upload firmware @ kernel 4.19.106
         uses: actions/upload-artifact@main
+        if: env.firmware_2 != ''
         with:
           name: ${{ env.firmware_2 }}
           path: out/4.19.106
-      
+
       - name: Upload firmware @ kernel 5.4.43
         uses: actions/upload-artifact@main
+        if: env.firmware_3 != ''
         with:
           name: ${{ env.firmware_3 }}
           path: out/5.4.43
+
+      - name: Upload rootfs fallback
+        uses: actions/upload-artifact@main
+        if: env.firmware_1 == ''
+        with:
+          name: openwrt-armvirt-64-rootfs
+          path: ./*.tar.gz
 
       - name: Upload config file
         uses: actions/upload-artifact@main
         with:
           name: config
-          path: out/config.seed
+          path: ${{ env.config_seed_path }}
