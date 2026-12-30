@@ -241,9 +241,11 @@ jobs:
       run: |
         echo "::set-output name=release_tag::Redmi_AC2100-$(date +"%Y.%m.%d-%H%M")"
         touch release.txt
+        cat >> release.txt << 'EOF'
         ## 更新说明
         - 精简代理类软件：移除 SSR-Plus、OpenClash、Xray、Trojan、NaiveProxy、Kcptun、V2Ray、Redsocks2、IPT2Socks、DNS2TCP 及网易云解锁，仅保留 frpc 内网穿透（LuCI 界面与中文语言包）
         - 其余功能保持不变：多拨 / 多 WAN、DDNS、Samba / FTP / USB 存储、TTYD、主题与中文界面
+        EOF
         [ $UPLOAD_COWTRANSFER = true ] && echo "🔗 [Cowtransfer](${{ steps.cowtransfer.outputs.url }})" >> release.txt
         [ $UPLOAD_WETRANSFER = true ] && echo "🔗 [WeTransfer](${{ steps.wetransfer.outputs.url }})" >> release.txt
         echo "::set-output name=status::success"
