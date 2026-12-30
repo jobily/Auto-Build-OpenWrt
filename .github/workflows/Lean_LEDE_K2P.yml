@@ -113,6 +113,19 @@ jobs:
         chmod +x $DIY_P2_SH
         cd openwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
+        # Keep only frpc (intranet penetration); drop proxy / bypass / music-unlock packages
+        for p in luci-app-ssr-plus luci-i18n-ssr-plus-zh-cn luci-app-openclash \
+          xray-core trojan naiveproxy kcptun-client kcptun-config \
+          microsocks redsocks2 ipt2socks dns2tcp \
+          UnblockNeteaseMusic UnblockNeteaseMusic-Go luci-app-unblockmusic \
+          luci-i18n-unblockmusic-zh-cn shadowsocksr-libev-server v2ray v2ray-plugin \
+          luci-app-passwall luci-app-passwall2; do
+          sed -i "s|^CONFIG_PACKAGE_${p}=y$|# CONFIG_PACKAGE_${p} is not set|" .config
+          grep -q "^# CONFIG_PACKAGE_${p} is not set$" .config || echo "# CONFIG_PACKAGE_${p} is not set" >> .config
+        done
+        sed -i '/^CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_.*=y$/d' .config
+        sed -i '/^CONFIG_PACKAGE_luci-app-unblockmusic_INCLUDE_.*=y$/d' .config
+        sed -i 's/ +luci-app-ssr-plus//g; s/ +luci-app-openclash//g; s/ +luci-app-unblockmusic//g; s/ +luci-app-passwall//g' feeds/luci/collections/luci/Makefile
 
     - name: Patch frp Makefile for Node.js 22
       run: |
@@ -228,6 +241,9 @@ jobs:
       run: |
         echo "::set-output name=release_tag::K2P-$(date +"%Y.%m.%d-%H%M")"
         touch release.txt
+        ## 更新说明
+        - 精简代理类软件：移除 SSR-Plus、OpenClash、Xray、Trojan、NaiveProxy、Kcptun、V2Ray、Redsocks2、IPT2Socks、DNS2TCP 及网易云解锁，仅保留 frpc 内网穿透（LuCI 界面与中文语言包）
+        - 其余功能保持不变：多拨 / 多 WAN、DDNS、Samba / FTP / USB 存储、TTYD、主题与中文界面
         [ $UPLOAD_COWTRANSFER = true ] && echo "🔗 [Cowtransfer](${{ steps.cowtransfer.outputs.url }})" >> release.txt
         [ $UPLOAD_WETRANSFER = true ] && echo "🔗 [WeTransfer](${{ steps.wetransfer.outputs.url }})" >> release.txt
         echo "::set-output name=status::success"
