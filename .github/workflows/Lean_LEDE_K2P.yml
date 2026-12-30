@@ -126,6 +126,30 @@ jobs:
         sed -i '/^CONFIG_PACKAGE_luci-app-ssr-plus_INCLUDE_.*=y$/d' .config
         sed -i '/^CONFIG_PACKAGE_luci-app-unblockmusic_INCLUDE_.*=y$/d' .config
         sed -i 's/ +luci-app-ssr-plus//g; s/ +luci-app-openclash//g; s/ +luci-app-unblockmusic//g; s/ +luci-app-passwall//g' feeds/luci/collections/luci/Makefile
+        # K2P 16MB flash: trim default router packages to fit 15744k and add factory.bin
+        for p in luci-theme-design luci-app-design-config luci-i18n-design-config-zh-cn \
+          luci-theme-material luci-theme-netgear luci-theme-argon \
+          luci-app-ddns ddns-scripts ddns-scripts-services ddns-scripts_aliyun ddns-scripts_dnspod luci-i18n-ddns-zh-cn \
+          luci-app-vlmcsd vlmcsd luci-i18n-vlmcsd-zh-cn \
+          luci-app-vsftpd vsftpd luci-i18n-vsftpd-zh-cn \
+          luci-app-upnp miniupnpd-nftables luci-i18n-upnp-zh-cn libminiupnpc libnatpmp \
+          luci-app-nlbwmon luci-i18n-nlbwmon-zh-cn \
+          luci-app-filetransfer luci-i18n-filetransfer-zh-cn \
+          luci-app-arpbind luci-i18n-arpbind-zh-cn \
+          luci-app-autoreboot luci-i18n-autoreboot-zh-cn \
+          luci-app-wol etherwake luci-i18n-wol-zh-cn \
+          luci-app-accesscontrol luci-app-turboacc \
+          curl libcurl4 openssl-util coremark \
+          kmod-nf-nathelper-extra kmod-cryptodev kmod-hwmon-core kmod-i2c-core \
+          kmod-xdp-sockets-diag kmod-sched-bpf kmod-veth; do
+          sed -i "s|^CONFIG_PACKAGE_${p}=[ym]$|# CONFIG_PACKAGE_${p} is not set|" .config
+          grep -q "^# CONFIG_PACKAGE_${p} is not set$" .config || echo "# CONFIG_PACKAGE_${p} is not set" >> .config
+        done
+        sed -i 's|^CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=.*|CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=64|' .config
+        grep -q '^CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=' .config || echo 'CONFIG_TARGET_SQUASHFS_BLOCK_SIZE=64' >> .config
+        awk '/^define Device\/phicomm_k2p$/{k=1} k&&/^  IMAGE_SIZE := 15744k$/{print; print "  IMAGES += factory.bin"; print "  IMAGE/factory.bin := append-kernel | append-rootfs | pad-rootfs | check-size"; k=0; next} {print}' \
+          target/linux/ramips/image/mt7621.mk > mt7621.mk.new && mv mt7621.mk.new target/linux/ramips/image/mt7621.mk
+        grep -A4 'define Device/phicomm_k2p' target/linux/ramips/image/mt7621.mk
 
     - name: Patch frp Makefile for Node.js 22
       run: |
