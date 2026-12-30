@@ -151,9 +151,11 @@ jobs:
         # Use xz extreme compression for squashfs (LEDE defaults to gzip; kernel has CONFIG_SQUASHFS_XZ=y)
         sed -i 's|^SQUASHFSCOMP := gzip$|SQUASHFSCOMP := xz -Xpreset 9 -Xe -Xlc 0 -Xlp 2 -Xpb 2|' include/image.mk
         grep -n '^SQUASHFSCOMP' include/image.mk
-        # DEFAULT_PACKAGES hardcodes libustream-openssl; switch it to mbedTLS before defconfig
+        # DEFAULT_PACKAGES hardcodes libustream-openssl; switch to mbedTLS before defconfig
         sed -i 's/libustream-openssl/libustream-mbedtls/g; s/apk-openssl/apk-mbedtls/g' include/target.mk
-        grep -n 'libustream' include/target.mk
+        # ipv6-helper pulls wget-ssl (and libopenssl3); use uclient-fetch instead
+        sed -i 's/+wget /+uclient-fetch /g' package/lean/ipv6-helper/Makefile
+        grep -n 'libustream\|uclient-fetch' include/target.mk package/lean/ipv6-helper/Makefile
         # Switch TLS backend to mbedTLS and drop debug/unnecessary modules for 16MB flash
         for p in wpad-openssl apk-openssl wget-ssl libopenssl3 libopenssl-conf libopenssl-legacy \
           libustream-openssl20201210 libudebug libelf1 libbpf1 ubi-utils kmod-crypto-hw-eip93 \
@@ -166,7 +168,7 @@ jobs:
           sed -i "s|^# CONFIG_PACKAGE_${p} is not set$|CONFIG_PACKAGE_${p}=y|" .config
           grep -q "^CONFIG_PACKAGE_${p}=y$" .config || echo "CONFIG_PACKAGE_${p}=y" >> .config
         done
-        awk '/^define Device\/phicomm_k2p$/{k=1} k&&/^  IMAGE_SIZE := 15744k$/{print "  IMAGE_SIZE := 15936k"; print "  IMAGES += factory.bin"; print "  IMAGE/factory.bin := append-kernel | append-rootfs | pad-rootfs | check-size"; k=0; next} {print}' \
+        awk '/^define Device\/phicomm_k2p$/{k=1} k&&/^  IMAGE_SIZE := 15744k$/{print "  IMAGE_SIZE := 16000k"; print "  IMAGES += factory.bin"; print "  IMAGE/factory.bin := append-kernel | append-rootfs | pad-rootfs | check-size"; k=0; next} {print}' \
           target/linux/ramips/image/mt7621.mk > mt7621.mk.new && mv mt7621.mk.new target/linux/ramips/image/mt7621.mk
         grep -A4 'define Device/phicomm_k2p' target/linux/ramips/image/mt7621.mk
 
@@ -218,20 +220,6 @@ jobs:
       run: |
         cd openwrt
         make defconfig
-        # Post-defconfig pruning: defconfig re-enables DEFAULT_PACKAGES dependencies
-        for p in wget-ssl libopenssl3 libopenssl-conf libopenssl-legacy \
-          libustream-openssl20201210 wpad-openssl apk-openssl \
-          libelf1 libbpf1 ubi-utils \
-          kmod-cryptodev kmod-hwmon-core kmod-i2c-core kmod-crypto-user kmod-crypto-hw-eip93 \
-          kmod-macvlan kmod-mppe luci-app-oui; do
-          sed -i "s|^CONFIG_PACKAGE_${p}=[ym]$|# CONFIG_PACKAGE_${p} is not set|" .config
-          grep -q "^# CONFIG_PACKAGE_${p} is not set$" .config || echo "# CONFIG_PACKAGE_${p} is not set" >> .config
-        done
-        for p in wpad-basic-mbedtls apk-mbedtls libustream-mbedtls uclient-fetch ip-tiny wget-nossl; do
-          sed -i "s|^# CONFIG_PACKAGE_${p} is not set$|CONFIG_PACKAGE_${p}=y|" .config
-          grep -q "^CONFIG_PACKAGE_${p}=y$" .config || echo "CONFIG_PACKAGE_${p}=y" >> .config
-        done
-        grep -n '^CONFIG_PACKAGE_libopenssl3\|^CONFIG_PACKAGE_wget-\|^CONFIG_PACKAGE_libustream-\|^CONFIG_TARGET_SQUASHFS_BLOCK_SIZE' .config
         make download -j8
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
